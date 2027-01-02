@@ -57,6 +57,15 @@ function OrderDetail() {
         title={`Order ${current.id}`}
         description={`${statusLabel(current.status)} · ${statusLabel(current.paymentStatus)}`}
       />
+      {current.fulfillmentType === "DELIVERY" && current.deliveryStreetAddress ? (
+        <p className="mb-4 text-sm text-[var(--muted)]">
+          Deliver to {current.deliveryStreetAddress}
+          {current.deliverySubCity ? `, ${current.deliverySubCity}` : ""}
+          {current.deliveryLatitude != null && current.deliveryLongitude != null
+            ? ` · ${current.deliveryLatitude.toFixed(5)}, ${current.deliveryLongitude.toFixed(5)}`
+            : ""}
+        </p>
+      ) : null}
       <ul className="divide-y divide-[var(--line)] border-y border-[var(--line)] text-sm">
         {current.items.map((item) => (
           <li key={item.foodItemId} className="flex justify-between py-3">

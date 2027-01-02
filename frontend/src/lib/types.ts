@@ -104,6 +104,8 @@ export interface Order {
   savedAddressId: number | null;
   deliveryStreetAddress: string | null;
   deliverySubCity: string | null;
+  deliveryLatitude: number | null;
+  deliveryLongitude: number | null;
   subtotal: number;
   deliveryFee: number;
   total: number;
