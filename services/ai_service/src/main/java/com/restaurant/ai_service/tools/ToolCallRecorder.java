@@ -20,10 +20,19 @@ public class ToolCallRecorder {
     }
 
     public void record(ToolCallRecord record) {
+        AiRequestContext reactiveContext = AiRequestContext.current().orElse(null);
+        if (reactiveContext != null) {
+            reactiveContext.addRecord(record);
+            return;
+        }
         RECORDS.get().add(record);
     }
 
     public List<ToolCallRecord> records() {
+        AiRequestContext reactiveContext = AiRequestContext.current().orElse(null);
+        if (reactiveContext != null) {
+            return reactiveContext.records();
+        }
         return List.copyOf(RECORDS.get());
     }
 }

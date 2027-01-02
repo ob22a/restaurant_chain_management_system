@@ -117,7 +117,16 @@ final class CompactJson {
                         continue;
                     }
                     ObjectNode item = mapper.createObjectNode();
-                    copy(item, itemNode, "name", "categoryName", "price", "vegetarian", "spicy", "available");
+                    copy(item, itemNode, "name", "categoryName", "price");
+                    if (!vegetarianOnly && itemNode.path("vegetarian").asBoolean(false)) {
+                        item.put("vegetarian", true);
+                    }
+                    if (itemNode.path("spicy").asBoolean(false)) {
+                        item.put("spicy", true);
+                    }
+                    if (!itemNode.path("available").asBoolean(true)) {
+                        item.put("available", false);
+                    }
                     compact.add(item);
                 }
             }

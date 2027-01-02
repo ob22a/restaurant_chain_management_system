@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Docker Desktop
-- Optional for local process start-up: Java 21, Maven, Node.js 22, PostgreSQL, and Ollama with `llama3.2:3b`
+- Optional for local process start-up: Java 21, Maven, Node.js 22, PostgreSQL, and Ollama with `qwen2.5:1.5b`
 
 ## Environment variables
 
@@ -23,7 +23,7 @@ copy .env.example .env
 | `CONFIG_GIT_BRANCH` | Config repository branch |
 | `FRONTEND_ORIGIN` | Allowed browser origin |
 | `NEXT_PUBLIC_API_BASE_URL` | Gateway URL used by the frontend |
-| `OLLAMA_CHAT_MODEL` | Chat model, default `llama3.2:3b` |
+| `OLLAMA_CHAT_MODEL` | Chat model, default `qwen2.5:1.5b` |
 | `SPRING_PROFILES_ACTIVE` | `dev` for local processes, `docker` for Compose |
 | `OTLP_TRACES_ENDPOINT` | Jaeger OTLP traces URL, default `http://localhost:4318/v1/traces` |
 
@@ -34,6 +34,8 @@ docker compose up --build
 ```
 
 Compose starts PostgreSQL, Config Server, Eureka, the business services, the gateway, the frontend, Jaeger, and Ollama. Only the gateway on port 8090 and the frontend on port 3000 are published.
+
+PostgreSQL data stays in the `project_pg_data` volume. The Ollama chat model stays in `project_ollama_data`, and `ollama-init` pulls `qwen2.5:1.5b` only when that volume does not already contain it and warms it into memory. Maven and npm downloads are kept in BuildKit cache mounts so later image builds reuse them.
 
 ## URLs
 
@@ -89,7 +91,7 @@ Change a non-secret value in the GitHub config repository, then refresh the serv
 
 - If the frontend cannot reach the API, confirm the gateway is on port 8090 and `NEXT_PUBLIC_API_BASE_URL` matches.
 - If a service cannot read config, confirm Config Server is healthy on port 8888 and `CONFIG_GIT_URI` is reachable.
-- If chat fails, confirm Ollama is running and `llama3.2:3b` is pulled.
+- If chat fails, confirm Ollama is running and `qwen2.5:1.5b` (or your configured `OLLAMA_CHAT_MODEL`) is pulled.
 - If traces are missing, confirm Jaeger is listening on port 4318 and the services were started after Jaeger.
 
 ## Teardown

@@ -25,6 +25,7 @@ public class DownstreamApiClient {
     }
 
     public String get(RestClient client, String uri, String toolName, String arguments) {
+        AiRequestContext.current().ifPresent(ctx -> ctx.notifyStatus(statusLabel(toolName)));
         long start = System.currentTimeMillis();
         try {
             RestClient.RequestHeadersSpec<?> spec = client.get().uri(uri);
@@ -66,6 +67,16 @@ public class DownstreamApiClient {
 
     public void recordComputed(String toolName, String arguments, String status, String summary, long durationMs) {
         toolCallRecorder.record(new ToolCallRecord(toolName, arguments, status, summarize(summary), durationMs));
+    }
+
+    private String statusLabel(String toolName) {
+        return switch (toolName) {
+            case "listBranches", "getBranch" -> "Checking branches...";
+            case "getBranchMenu", "listVegetarianMenuItems", "findMenuItems" -> "Searching the live menu...";
+            case "listMyOrders", "getMyOrder" -> "Checking your orders...";
+            case "listStaffOrders", "getStaffOrder", "summarizeStaffOrdersSource" -> "Checking kitchen orders...";
+            default -> "Looking up live restaurant data...";
+        };
     }
 
     private String compactForDisplay(String toolName, String arguments, String body) {

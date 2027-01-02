@@ -3,10 +3,11 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${DB_USERNAME:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres}"]
       interval: 10s
@@ -26,20 +27,74 @@ services:
     image: ollama/ollama:latest
     volumes:
       - ollama_data:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:--1}
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_NUM_CTX:-2048}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
     networks:
       - ferfer-net
 
   ollama-init:
     image: ollama/ollama:latest
     depends_on:
-      - ollama
+      ollama:
+        condition: service_healthy
     environment:
-      OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "sleep 5 && ollama pull ${OLLAMA_CHAT_MODEL:-llama3.2:3b}"]
+      OLLAMA_HOST: ollama:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: "no"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        i=0
+        until ollama list >/dev/null 2>&1; do
+          i=$$((i+1))
+          if [ $$i -ge 60 ]; then echo 'Ollama server not ready'; exit 1; fi
+          sleep 2
+        done
+        if ollama list | grep -q "$$OLLAMA_CHAT_MODEL"; then
+          echo "Model $$OLLAMA_CHAT_MODEL already stored in volume"
+        else
+          echo "Pulling $$OLLAMA_CHAT_MODEL into ollama_data volume"
+          attempt=1
+          pulled=0
+          while [ $$attempt -le 5 ]; do
+            if ollama pull "$$OLLAMA_CHAT_MODEL"; then pulled=1; break; fi
+            echo "Pull failed (attempt $$attempt/5), retrying..."
+            attempt=$$((attempt+1))
+            sleep $$((attempt * 10))
+          done
+          if [ $$pulled -ne 1 ]; then exit 1; fi
+        fi
+        echo "Warming up $$OLLAMA_CHAT_MODEL..."
+        attempt=1
+        while [ $$attempt -le 3 ]; do
+          if ollama run "$$OLLAMA_CHAT_MODEL" --keepalive -1m </dev/null >/dev/null 2>&1; then
+            echo "Model $$OLLAMA_CHAT_MODEL loaded and ready"
+            exit 0
+          fi
+          echo "Warmup attempt $$attempt/3 failed, retrying..."
+          attempt=$$((attempt+1))
+          sleep 5
+        done
+        echo "Warning: warmup did not complete; ai-service will retry in background"
+        exit 0
     networks:
       - ferfer-net
 
   config-server:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -47,18 +102,21 @@ services:
         MODULE: infrastructure/config_server
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_INFRA:--XX:+UseSerialGC -Xms48m -Xmx144m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_GIT_URI: ${CONFIG_GIT_URI:-https://github.com/AAU-CTBE-SiTE/EAD-project-obssa-degefu-ugr-1131-16-config.git}
       CONFIG_GIT_BRANCH: ${CONFIG_GIT_BRANCH:-main}
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8888/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   eureka-server:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -66,6 +124,7 @@ services:
         MODULE: infrastructure/eureka_server
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_INFRA:--XX:+UseSerialGC -Xms48m -Xmx144m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       EUREKA_HOSTNAME: eureka-server
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     depends_on:
@@ -74,12 +133,14 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   auth-service:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -87,12 +148,13 @@ services:
         MODULE: services/auth_service
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_SERVICE:--XX:+UseSerialGC -Xms48m -Xmx144m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
       DB_URL: jdbc:postgresql://postgres:5432/auth_service
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      DB_PASSWORD: ${DB_PASSWORD:-password}
+      JWT_SECRET: ${JWT_SECRET:-supersecretpassword}
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     depends_on:
       postgres:
@@ -102,12 +164,14 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   restaurant-service:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -115,12 +179,13 @@ services:
         MODULE: services/restaurant_service
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_SERVICE:--XX:+UseSerialGC -Xms48m -Xmx144m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
       DB_URL: jdbc:postgresql://postgres:5432/restaurant_management
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
+      DB_PASSWORD: ${DB_PASSWORD:-password}
+      JWT_SECRET: ${JWT_SECRET:-supersecretpassword}
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     depends_on:
       postgres:
@@ -130,12 +195,14 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   customer-service:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -143,12 +210,13 @@ services:
         MODULE: services/customer_service
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_SERVICE:--XX:+UseSerialGC -Xms48m -Xmx144m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
       DB_URL: jdbc:postgresql://postgres:5432/customer_service
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
+      DB_PASSWORD: ${DB_PASSWORD:-password}
+      JWT_SECRET: ${JWT_SECRET:-supersecretpassword}
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     depends_on:
       postgres:
@@ -158,12 +226,14 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   order-service:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -171,13 +241,14 @@ services:
         MODULE: services/order_service
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_SERVICE:--XX:+UseSerialGC -Xms48m -Xmx144m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
       DB_URL: jdbc:postgresql://postgres:5432/order_service
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
-      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?Set INTERNAL_SERVICE_SECRET in .env}
+      DB_PASSWORD: ${DB_PASSWORD:-password}
+      JWT_SECRET: ${JWT_SECRET:-supersecretpassword}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-internal-service-secret}
       RESTAURANT_SERVICE_URL: http://restaurant-service:8081
       CUSTOMER_SERVICE_URL: http://customer-service:8083
       PAYMENT_SERVICE_URL: http://payment-service:8085
@@ -190,12 +261,14 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   payment-service:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -203,14 +276,15 @@ services:
         MODULE: services/payment_service
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_SERVICE:--XX:+UseSerialGC -Xms48m -Xmx144m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
       DB_URL: jdbc:postgresql://postgres:5432/payment_service
       DB_USERNAME: ${DB_USERNAME:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET: ${JWT_SECRET}
+      DB_PASSWORD: ${DB_PASSWORD:-password}
+      JWT_SECRET: ${JWT_SECRET:-supersecretpassword}
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?Set PAYMENT_WEBHOOK_SECRET in .env}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-paywebhookpassword}
       ORDER_SERVICE_URL: http://order-service:8084
       PAYMENT_CHECKOUT_BASE_URL: http://api-gateway:8090/simulated-checkout
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
@@ -222,12 +296,14 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   ai-service:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -235,11 +311,16 @@ services:
         MODULE: services/ai_service
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_AI:--XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=144m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:-supersecretpassword}
       OLLAMA_BASE_URL: http://ollama:11434
-      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-llama3.2:3b}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
+      SPRING_AI_OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:1.5b}
+      OLLAMA_CHAT_KEEP_ALIVE: ${OLLAMA_CHAT_KEEP_ALIVE:--1m}
+      SPRING_AI_OLLAMA_CHAT_NUM_CTX: ${OLLAMA_NUM_CTX:-2048}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-2048}
       RESTAURANT_SERVICE_URL: http://restaurant-service:8081
       ORDER_SERVICE_URL: http://order-service:8084
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
@@ -247,18 +328,20 @@ services:
       eureka-server:
         condition: service_healthy
       ollama:
-        condition: service_started
+        condition: service_healthy
       ollama-init:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   api-gateway:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile
@@ -268,9 +351,10 @@ services:
       - "8090:8090"
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-docker}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS_GATEWAY:--XX:+UseSerialGC -Xms48m -Xmx160m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:+TieredCompilation -XX:TieredStopAtLevel=1 -Xss256k}
       CONFIG_SERVER_URL: http://config-server:8888
       EUREKA_URL: http://eureka-server:8761/eureka
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:-supersecretpassword}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
       OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     depends_on:
@@ -283,12 +367,14 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8090/actuator/health || exit 1"]
       interval: 15s
-      timeout: 5s
-      retries: 12
+      timeout: 10s
+      retries: 20
+      start_period: 600s
     networks:
       - ferfer-net
 
   frontend:
+    init: true
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -296,15 +382,27 @@ services:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8090}
     ports:
       - "3000:3000"
+    environment:
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+      NODE_ENV: production
     depends_on:
       api-gateway:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
     networks:
       - ferfer-net
 
 volumes:
   pg_data:
+    name: project_pg_data
   ollama_data:
+    name: project_ollama_data
 
 networks:
   ferfer-net:

@@ -31,6 +31,12 @@ public class AccessTokenHolder {
     }
 
     public String bearerHeader() {
+        String reactiveBearer = AiRequestContext.current()
+                .map(AiRequestContext::bearerHeader)
+                .orElse(null);
+        if (reactiveBearer != null && !reactiveBearer.isBlank()) {
+            return reactiveBearer;
+        }
         String override = OVERRIDE.get();
         if (override != null && !override.isBlank()) {
             return override;
