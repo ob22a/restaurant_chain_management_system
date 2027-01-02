@@ -18,11 +18,13 @@ const LocationPicker = dynamic(() => import("@/components/LocationPicker").then(
 type AccountState = {
   fullName: string;
   phone: string;
+  editingId: number | null;
   label: string;
   streetAddress: string;
   subCity: string;
   latitude: number | null;
   longitude: number | null;
+  defaultAddress: boolean;
   savingProfile: boolean;
   savingAddress: boolean;
   error: string | null;
@@ -33,11 +35,24 @@ type AccountAction =
   | { type: "hydrate"; profile: Profile }
   | { type: "field"; field: "fullName" | "phone" | "label" | "streetAddress" | "subCity"; value: string }
   | { type: "place"; place: PickedPlace }
+  | { type: "toggleDefault" }
+  | { type: "edit"; address: SavedAddress }
+  | { type: "cancelEdit" }
   | { type: "savingProfile" }
   | { type: "savingAddress" }
   | { type: "fail"; error: string }
   | { type: "notice"; notice: string }
-  | { type: "addressSaved" };
+  | { type: "addressSaved"; notice: string };
+
+const emptyAddress = {
+  editingId: null as number | null,
+  label: "Home",
+  streetAddress: "",
+  subCity: "Bole",
+  latitude: null as number | null,
+  longitude: null as number | null,
+  defaultAddress: false,
+};
 
 function accountReducer(state: AccountState, action: AccountAction): AccountState {
   switch (action.type) {
@@ -58,6 +73,23 @@ function accountReducer(state: AccountState, action: AccountAction): AccountStat
         subCity: action.place.subCity || state.subCity,
         error: null,
       };
+    case "toggleDefault":
+      return { ...state, defaultAddress: !state.defaultAddress };
+    case "edit":
+      return {
+        ...state,
+        editingId: action.address.id,
+        label: action.address.label,
+        streetAddress: action.address.streetAddress,
+        subCity: action.address.subCity,
+        latitude: action.address.latitude,
+        longitude: action.address.longitude,
+        defaultAddress: action.address.defaultAddress,
+        error: null,
+        notice: null,
+      };
+    case "cancelEdit":
+      return { ...state, ...emptyAddress, error: null, notice: null };
     case "savingProfile":
       return { ...state, savingProfile: true, error: null, notice: null };
     case "savingAddress":
@@ -69,11 +101,9 @@ function accountReducer(state: AccountState, action: AccountAction): AccountStat
     case "addressSaved":
       return {
         ...state,
+        ...emptyAddress,
         savingAddress: false,
-        streetAddress: "",
-        latitude: null,
-        longitude: null,
-        notice: "Address saved.",
+        notice: action.notice,
         error: null,
       };
   }
@@ -98,11 +128,7 @@ function AccountForm() {
   const [state, dispatch] = useReducer(accountReducer, {
     fullName: "",
     phone: "",
-    label: "Home",
-    streetAddress: "",
-    subCity: "Bole",
-    latitude: null,
-    longitude: null,
+    ...emptyAddress,
     savingProfile: false,
     savingAddress: false,
     error: null,
@@ -137,22 +163,45 @@ function AccountForm() {
       return;
     }
     dispatch({ type: "savingAddress" });
+    const body = {
+      label: state.label,
+      streetAddress: state.streetAddress,
+      subCity: state.subCity,
+      latitude: state.latitude,
+      longitude: state.longitude,
+      defaultAddress: state.editingId == null ? (account.data?.addresses.length ?? 0) === 0 || state.defaultAddress : state.defaultAddress,
+    };
     try {
-      await apiRequest<SavedAddress>("/api/v1/customers/me/addresses", {
-        method: "POST",
-        body: JSON.stringify({
-          label: state.label,
-          streetAddress: state.streetAddress,
-          subCity: state.subCity,
-          latitude: state.latitude,
-          longitude: state.longitude,
-          defaultAddress: (account.data?.addresses.length ?? 0) === 0,
-        }),
-      });
-      dispatch({ type: "addressSaved" });
+      if (state.editingId == null) {
+        await apiRequest<SavedAddress>("/api/v1/customers/me/addresses", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+        dispatch({ type: "addressSaved", notice: "Address saved." });
+      } else {
+        await apiRequest<SavedAddress>(`/api/v1/customers/me/addresses/${state.editingId}`, {
+          method: "PUT",
+          body: JSON.stringify(body),
+        });
+        dispatch({ type: "addressSaved", notice: "Address updated." });
+      }
       await account.reload();
     } catch (error) {
       dispatch({ type: "fail", error: error instanceof ApiError ? error.message : "Could not save the address." });
+    }
+  };
+
+  const deleteAddress = async (address: SavedAddress) => {
+    if (!window.confirm(`Delete ${address.label}?`)) {
+      return;
+    }
+    dispatch({ type: "savingAddress" });
+    try {
+      await apiRequest<void>(`/api/v1/customers/me/addresses/${address.id}`, { method: "DELETE" });
+      dispatch({ type: "addressSaved", notice: "Address deleted." });
+      await account.reload();
+    } catch (error) {
+      dispatch({ type: "fail", error: error instanceof ApiError ? error.message : "Could not delete the address." });
     }
   };
 
@@ -194,9 +243,20 @@ function AccountForm() {
             longitude={state.longitude}
             onPick={(place) => dispatch({ type: "place", place })}
           />
-          <button type="submit" disabled={state.savingAddress} className="text-sm text-[var(--clay)] disabled:opacity-60">
-            {state.savingAddress ? "Saving address..." : "Add address"}
-          </button>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={state.defaultAddress} onChange={() => dispatch({ type: "toggleDefault" })} />
+            Default delivery address
+          </label>
+          <div className="flex flex-wrap gap-4">
+            <button type="submit" disabled={state.savingAddress} className="text-sm text-[var(--clay)] disabled:opacity-60">
+              {state.savingAddress ? "Saving address..." : state.editingId == null ? "Add address" : "Save address"}
+            </button>
+            {state.editingId != null ? (
+              <button type="button" className="text-sm" onClick={() => dispatch({ type: "cancelEdit" })}>
+                Cancel edit
+              </button>
+            ) : null}
+          </div>
           {state.savingAddress ? <StatusMessage kind="loading">Saving address...</StatusMessage> : null}
         </form>
         {(account.data?.addresses.length ?? 0) === 0 ? (
@@ -208,9 +268,18 @@ function AccountForm() {
             {account.data?.addresses.map((address) => (
               <li key={address.id} className="py-3">
                 {address.label}: {address.streetAddress}, {address.subCity}
+                {address.defaultAddress ? <span className="ml-2 text-xs text-[var(--muted)]">Default</span> : null}
                 <span className="mt-1 block text-xs text-[var(--muted)]">
                   {address.latitude.toFixed(5)}, {address.longitude.toFixed(5)}
                 </span>
+                <div className="mt-2 flex gap-4">
+                  <button type="button" className="text-[var(--clay)]" onClick={() => dispatch({ type: "edit", address })}>
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => void deleteAddress(address)} disabled={state.savingAddress}>
+                    Delete
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
