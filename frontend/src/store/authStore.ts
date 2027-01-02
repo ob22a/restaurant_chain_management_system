@@ -42,6 +42,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   login: async (email, password) => {
     const response = await apiRequest<AuthResponse>("/api/v1/auth/login", {
       method: "POST",
+      skipRefresh: true,
       body: JSON.stringify({ email, password }),
     });
     set({ user: response.user, status: "signedIn" });
@@ -50,6 +51,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   register: async (email, password) => {
     const response = await apiRequest<AuthResponse>("/api/v1/auth/register", {
       method: "POST",
+      skipRefresh: true,
       body: JSON.stringify({ email, password }),
     });
     set({ user: response.user, status: "signedIn" });
