@@ -23,7 +23,11 @@ export default function HomePage() {
       <section className="grid gap-10 lg:grid-cols-[1.3fr_0.7fr] lg:items-end">
         <PageHeader
           eyebrow="Firfir, breakfast, and fasting plates"
-          title="A neighbourhood table in seven Addis kitchens."
+          title={
+            branches.data
+              ? `A neighbourhood table in ${branches.data.totalElements} Addis kitchens.`
+              : "A neighbourhood table in Addis kitchens."
+          }
           description="Order from the branch nearest you. The menu, hours, and kitchen status come from the live restaurant service."
         />
         <div className="flex flex-wrap gap-4 text-sm">

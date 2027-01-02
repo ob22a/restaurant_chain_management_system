@@ -48,7 +48,7 @@ const emptyAddress = {
   editingId: null as number | null,
   label: "Home",
   streetAddress: "",
-  subCity: "Bole",
+  subCity: "",
   latitude: null as number | null,
   longitude: null as number | null,
   defaultAddress: false,

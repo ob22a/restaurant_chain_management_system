@@ -38,10 +38,10 @@ export function AssistantChat({ layout }: { layout: "dock" | "page" }) {
 
   const suggestions =
     role === "CUSTOMER"
-      ? ["Is kitfo spicy at Bole?", "What vegetarian dishes are on the Bole menu?", "What is the status of my recent orders?"]
+      ? ["Which branches are taking orders?", "What vegetarian dishes are on the menu?", "What is the status of my recent orders?"]
       : role === "ADMIN"
-        ? ["Which branches are open and how busy are they?", "Is Gerji taking orders?", "Summarize current orders for branch 1 by status."]
-        : ["Summarize current orders for branch 1 by status.", "Which Bole dishes are unavailable?", "List pending orders at Bole."];
+        ? ["Which branches are open and how busy are they?", "Which branches are paused?", "Summarize current orders by status."]
+        : ["Summarize current orders by status.", "Which dishes are unavailable?", "List pending orders."];
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();

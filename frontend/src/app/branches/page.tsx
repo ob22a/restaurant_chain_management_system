@@ -22,7 +22,7 @@ export default function BranchesPage() {
       <PageHeader
         eyebrow="Kitchens"
         title="Branches"
-        description="Each kitchen keeps its own hours, occupancy, and menu. Gerji is listed even while paused."
+        description="Each kitchen keeps its own hours, occupancy, and menu. Paused branches stay listed."
       />
       {branches.status === "loading" && !branches.data ? <StatusMessage kind="loading">Loading branches...</StatusMessage> : null}
       {branches.status === "error" ? <StatusMessage kind="error">{branches.error}</StatusMessage> : null}
