@@ -14,7 +14,7 @@ interface RequestOptions extends RequestInit {
   skipRefresh?: boolean;
 }
 
-async function parseError(response: Response): Promise<string> {
+export async function parseError(response: Response): Promise<string> {
   try {
     const body = await response.json();
     if (typeof body?.message === "string" && body.message.trim()) {

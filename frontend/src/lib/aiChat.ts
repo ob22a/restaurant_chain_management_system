@@ -1,4 +1,4 @@
-import { API_BASE, ApiError } from "@/lib/api";
+import { API_BASE, ApiError, parseError } from "@/lib/api";
 import { ToolCallRecord } from "@/lib/types";
 
 export interface ChatTurn {
@@ -51,7 +51,7 @@ export async function streamAssistantChat(
   }
 
   if (!response.ok || !response.body) {
-    throw new ApiError(response.status, response.status === 401 ? "Please sign in again." : "The assistant could not answer.");
+    throw new ApiError(response.status, await parseError(response));
   }
 
   const reader = response.body.getReader();
@@ -88,7 +88,12 @@ function dispatchEvent(chunk: string, handlers: StreamHandlers) {
   if (dataLines.length === 0) {
     return;
   }
-  const payload = JSON.parse(dataLines.join("\n")) as { text?: string } & ChatDoneEvent;
+  let payload: { text?: string } & ChatDoneEvent;
+  try {
+    payload = JSON.parse(dataLines.join("\n")) as { text?: string } & ChatDoneEvent;
+  } catch {
+    throw new ApiError(503, "The assistant could not answer.");
+  }
   if (event === "status" && payload.text) {
     handlers.onStatus?.(payload.text);
   } else if (event === "token" && payload.text) {
