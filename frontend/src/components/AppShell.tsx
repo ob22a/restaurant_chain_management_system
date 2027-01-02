@@ -72,6 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const profileHref = user?.role === "CUSTOMER" ? "/account" : user?.role === "DRIVER" ? "/driver" : user?.role === "ADMIN" ? "/admin" : "/staff";
   const profileLabel = profileName || user?.email.split("@")[0] || "Profile";
   const visibleLinks = links.filter((link) => link.show);
+  const showProfileLink = !visibleLinks.some((link) => link.href === profileHref);
 
   const navLinkClass = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`) ? "text-[var(--clay)]" : "text-[var(--muted)]";
@@ -81,9 +82,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <span className="text-[var(--muted)]">Session</span>
     ) : status === "signedIn" && user ? (
       <>
-        <Link href={profileHref} className={pathname === profileHref ? "text-[var(--clay)]" : "text-[var(--ink)]"}>
-          {profileLabel}
-        </Link>
+        {showProfileLink ? (
+          <Link href={profileHref} className={pathname === profileHref ? "text-[var(--clay)]" : "text-[var(--ink)]"}>
+            {profileLabel}
+          </Link>
+        ) : null}
         <button
           type="button"
           className="text-left text-[var(--muted)]"
