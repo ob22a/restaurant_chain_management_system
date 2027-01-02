@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/store/authStore";
+import { homeForRole, useAuthStore } from "@/store/authStore";
 import { UserRole } from "@/lib/types";
 import { StatusMessage } from "@/components/StatusMessage";
 
@@ -26,7 +26,7 @@ export function RequireAuth({
       return;
     }
     if (user && roles && !roles.includes(user.role)) {
-      router.replace("/branches");
+      router.replace(homeForRole(user.role));
     }
   }, [status, user, roles, router]);
 
