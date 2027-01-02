@@ -51,7 +51,7 @@ Compose starts PostgreSQL, Config Server, Eureka, the business services, the gat
 1. Open http://localhost:8090/swagger-ui.html.
 2. Choose Auth Service, Restaurant Service, Customer Service, Order Service, Payment Service, or AI Service.
 3. Call `POST /api/v1/auth/login`, copy `token`, then click **Authorize** and paste the JWT.
-4. Import the Postman collection and run **Login customer** before the protected requests.
+4. Import the Postman collection and run its folders from top to bottom. Protected folders log in as the role they need.
 
 ## Seeded users
 

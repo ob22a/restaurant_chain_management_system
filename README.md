@@ -142,4 +142,4 @@ Exported OpenAPI JSON:
 - [docs/openapi/payment-service.json](docs/openapi/payment-service.json)
 - [docs/openapi/ai-service.json](docs/openapi/ai-service.json)
 
-Import [docs/postman/Ferfer-Tera.postman_collection.json](docs/postman/Ferfer-Tera.postman_collection.json). Run **Login customer** first so the collection stores `{{jwt}}`. Then run restaurant, customer, order, payment, and assistant requests. Staff and admin folders need the matching login request.
+Import [docs/postman/Ferfer-Tera.postman_collection.json](docs/postman/Ferfer-Tera.postman_collection.json). Run the folders from top to bottom. Each protected folder logs in as the role it needs. The collection covers public reads, customer and kitchen flows, catalog writes, role failures, payment webhooks, and the assistant.
