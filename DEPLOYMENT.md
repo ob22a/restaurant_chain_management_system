@@ -33,7 +33,7 @@ copy .env.example .env
 docker compose up --build
 ```
 
-Compose starts PostgreSQL, Config Server, Eureka, the business services, the gateway, the frontend, Jaeger, and Ollama. Only the gateway on port 8090 and the frontend on port 3000 are published.
+Compose starts PostgreSQL, Config Server, Eureka, the business services, the gateway, the frontend, Jaeger, and Ollama. The gateway on port 8090, the frontend on port 3000, and the Jaeger UI on port 16686 are published.
 
 PostgreSQL data stays in the `project_pg_data` volume. The Ollama chat model stays in `project_ollama_data`, and `ollama-init` pulls `qwen2.5:1.5b` only when that volume does not already contain it and warms it into memory. Maven and npm downloads are kept in BuildKit cache mounts so later image builds reuse them.
 
@@ -46,7 +46,7 @@ PostgreSQL data stays in the `project_pg_data` volume. The Ollama chat model sta
 | Swagger UI | http://localhost:8090/swagger-ui.html |
 | OpenAPI JSON | `docs/openapi/*.json` in this repository |
 | Postman collection | `docs/postman/Ferfer-Tera.postman_collection.json` |
-| Jaeger UI | http://localhost:16686 after the observability overlay |
+| Jaeger UI | http://localhost:16686 |
 
 ## API docs
 
