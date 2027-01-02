@@ -107,7 +107,10 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (!trimmed || get().streaming) {
       return;
     }
-    const history = get().messages.map((message) => ({ role: message.role, content: message.content }));
+    const history = get()
+      .messages.filter((message) => message.content.trim())
+      .slice(-12)
+      .map((message) => ({ role: message.role, content: message.content }));
     get().dispatch({
       type: "submit",
       userMessage: { id: crypto.randomUUID(), role: "user", content: trimmed },
