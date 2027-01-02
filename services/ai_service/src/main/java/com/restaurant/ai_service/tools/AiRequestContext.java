@@ -22,8 +22,22 @@ public final class AiRequestContext {
         this.statusListener = statusListener;
     }
 
+    private static final ThreadLocal<AiRequestContext> THREAD_LOCAL = new ThreadLocal<>();
+
+    public static void bind(AiRequestContext context) {
+        THREAD_LOCAL.set(context);
+    }
+
+    public static void clear() {
+        THREAD_LOCAL.remove();
+    }
+
     public static Optional<AiRequestContext> current() {
-        return ToolCallReactiveContextHolder.getContext().getOrEmpty(CONTEXT_KEY);
+        Optional<AiRequestContext> reactive = ToolCallReactiveContextHolder.getContext().getOrEmpty(CONTEXT_KEY);
+        if (reactive.isPresent()) {
+            return reactive;
+        }
+        return Optional.ofNullable(THREAD_LOCAL.get());
     }
 
     public String bearerHeader() {

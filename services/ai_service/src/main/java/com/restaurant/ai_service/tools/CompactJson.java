@@ -73,7 +73,17 @@ final class CompactJson {
                     }
                 }
             }
-            return mapper.writeValueAsString(exact.isEmpty() ? partial : exact);
+            ArrayNode selected = exact.isEmpty() ? partial : exact;
+            if (selected.size() > 10) {
+                ArrayNode capped = mapper.createArrayNode();
+                for (int i = 0; i < 10; i++) {
+                    ObjectNode node = (ObjectNode) selected.get(i);
+                    node.remove("description");
+                    capped.add(node);
+                }
+                return mapper.writeValueAsString(capped);
+            }
+            return mapper.writeValueAsString(selected);
         } catch (Exception exception) {
             return body;
         }
@@ -110,27 +120,43 @@ final class CompactJson {
     private static String filterMenu(ObjectMapper mapper, String body, boolean vegetarianOnly) {
         try {
             JsonNode menu = mapper.readTree(body);
-            ArrayNode compact = mapper.createArrayNode();
-            if (menu.isArray()) {
-                for (JsonNode itemNode : menu) {
-                    if (vegetarianOnly && !itemNode.path("vegetarian").asBoolean(false)) {
-                        continue;
-                    }
-                    ObjectNode item = mapper.createObjectNode();
-                    copy(item, itemNode, "name", "categoryName", "price");
+            if (!menu.isArray()) {
+                return body;
+            }
+            java.util.Map<String, List<String>> byCategory = new java.util.LinkedHashMap<>();
+            for (JsonNode itemNode : menu) {
+                if (vegetarianOnly && !itemNode.path("vegetarian").asBoolean(false)) {
+                    continue;
+                }
+                String category = itemNode.path("categoryName").asText("Menu");
+                StringBuilder entry = new StringBuilder(itemNode.path("name").asText(""));
+                if (itemNode.has("price")) {
+                    entry.append(" (").append(itemNode.path("price").asText()).append(" ETB");
                     if (!vegetarianOnly && itemNode.path("vegetarian").asBoolean(false)) {
-                        item.put("vegetarian", true);
+                        entry.append(", veg");
                     }
                     if (itemNode.path("spicy").asBoolean(false)) {
-                        item.put("spicy", true);
+                        entry.append(", spicy");
                     }
                     if (!itemNode.path("available").asBoolean(true)) {
-                        item.put("available", false);
+                        entry.append(", UNAVAILABLE");
                     }
-                    compact.add(item);
+                    entry.append(')');
                 }
+                byCategory.computeIfAbsent(category, ignored -> new ArrayList<>()).add(entry.toString());
             }
-            return mapper.writeValueAsString(compact);
+            if (byCategory.isEmpty()) {
+                return "[]";
+            }
+            StringBuilder out = new StringBuilder();
+            for (var categoryEntry : byCategory.entrySet()) {
+                if (out.length() > 0) {
+                    out.append('\n');
+                }
+                out.append(categoryEntry.getKey()).append(": ")
+                        .append(String.join("; ", categoryEntry.getValue()));
+            }
+            return out.toString();
         } catch (Exception exception) {
             return body;
         }
