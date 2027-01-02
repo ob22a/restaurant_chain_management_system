@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { Pager } from "@/components/Pager";
 import { StatusMessage } from "@/components/StatusMessage";
 import { useResource } from "@/hooks/useResource";
 import { apiRequest } from "@/lib/api";
@@ -9,9 +11,10 @@ import { occupancyLabel } from "@/lib/labels";
 import { Branch, PageResponse } from "@/lib/types";
 
 export default function BranchesPage() {
+  const [page, setPage] = useState(0);
   const branches = useResource(
-    () => apiRequest<PageResponse<Branch>>("/api/v1/branches?size=20"),
-    []
+    () => apiRequest<PageResponse<Branch>>(`/api/v1/branches?size=20&page=${page}`),
+    [page]
   );
 
   return (
@@ -23,7 +26,7 @@ export default function BranchesPage() {
       />
       {branches.status === "loading" && !branches.data ? <StatusMessage kind="loading">Loading branches...</StatusMessage> : null}
       {branches.status === "error" ? <StatusMessage kind="error">{branches.error}</StatusMessage> : null}
-      {branches.status === "ready" && branches.data?.content.length === 0 ? (
+      {branches.status === "ready" && branches.data?.content.length === 0 && page === 0 ? (
         <StatusMessage kind="empty">No branches are available yet.</StatusMessage>
       ) : null}
       {branches.data ? (
@@ -41,6 +44,15 @@ export default function BranchesPage() {
             </li>
           ))}
         </ul>
+      ) : null}
+      {branches.data ? (
+        <Pager
+          page={branches.data.number}
+          totalPages={branches.data.totalPages}
+          first={branches.data.first}
+          last={branches.data.last}
+          onPage={setPage}
+        />
       ) : null}
     </section>
   );

@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { Pager } from "@/components/Pager";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusMessage } from "@/components/StatusMessage";
 import { useResource } from "@/hooks/useResource";
@@ -18,14 +20,15 @@ export default function OrdersPage() {
 }
 
 function OrdersList() {
-  const orders = useResource(() => apiRequest<PageResponse<Order>>("/api/v1/orders?size=10"), []);
+  const [page, setPage] = useState(0);
+  const orders = useResource(() => apiRequest<PageResponse<Order>>(`/api/v1/orders?size=10&page=${page}`), [page]);
 
   return (
     <section>
       <PageHeader title="Orders" description="Open an order to pay, follow the kitchen, or cancel while it is still early." />
       {orders.status === "loading" && !orders.data ? <StatusMessage kind="loading">Loading your orders...</StatusMessage> : null}
       {orders.status === "error" ? <StatusMessage kind="error">{orders.error}</StatusMessage> : null}
-      {orders.status === "ready" && orders.data?.content.length === 0 ? (
+      {orders.status === "ready" && orders.data?.content.length === 0 && page === 0 ? (
         <StatusMessage kind="empty">You have no orders yet.</StatusMessage>
       ) : null}
       {orders.data ? (
@@ -44,6 +47,15 @@ function OrdersList() {
             </li>
           ))}
         </ul>
+      ) : null}
+      {orders.data ? (
+        <Pager
+          page={orders.data.number}
+          totalPages={orders.data.totalPages}
+          first={orders.data.first}
+          last={orders.data.last}
+          onPage={setPage}
+        />
       ) : null}
     </section>
   );

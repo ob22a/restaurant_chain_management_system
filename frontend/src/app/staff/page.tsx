@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { Pager } from "@/components/Pager";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusMessage } from "@/components/StatusMessage";
 import { useResource } from "@/hooks/useResource";
@@ -43,20 +44,29 @@ export default function StaffPage() {
 function StaffDesk() {
   const [branchId, setBranchId] = useState<number | "">("");
   const [paymentPage, setPaymentPage] = useState(0);
-  const branches = useResource(() => apiRequest<PageResponse<Branch>>("/api/v1/branches?size=20"), []);
+  const [columnPage, setColumnPage] = useState<Record<(typeof COLUMNS)[number], number>>({
+    PENDING: 0,
+    CONFIRMED: 0,
+    PREPARING: 0,
+    READY: 0,
+    OUT_FOR_DELIVERY: 0,
+  });
+  const branches = useResource(() => apiRequest<PageResponse<Branch>>("/api/v1/branches?size=50"), []);
   const desk = useResource(async () => {
     const branchQuery = branchId === "" ? "" : `&branchId=${branchId}`;
     const [payments, ...statusPages] = await Promise.all([
       apiRequest<PageResponse<Payment>>(`/api/v1/staff/payments?size=20&page=${paymentPage}${branchQuery}`),
       ...COLUMNS.map((status) =>
-        apiRequest<PageResponse<Order>>(`/api/v1/staff/orders?status=${status}&size=50${branchQuery}`)
+        apiRequest<PageResponse<Order>>(
+          `/api/v1/staff/orders?status=${status}&size=20&page=${columnPage[status]}${branchQuery}`
+        )
       ),
     ]);
     return {
       payments,
       columns: COLUMNS.map((status, index) => ({ status, page: statusPages[index] })),
     };
-  }, [branchId, paymentPage]);
+  }, [branchId, paymentPage, columnPage.PENDING, columnPage.CONFIRMED, columnPage.PREPARING, columnPage.READY, columnPage.OUT_FOR_DELIVERY]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
 
@@ -103,6 +113,7 @@ function StaffDesk() {
           onClick={() => {
             setBranchId("");
             setPaymentPage(0);
+            setColumnPage({ PENDING: 0, CONFIRMED: 0, PREPARING: 0, READY: 0, OUT_FOR_DELIVERY: 0 });
           }}
         >
           All branches
@@ -115,6 +126,7 @@ function StaffDesk() {
             onClick={() => {
               setBranchId(branch.branchId);
               setPaymentPage(0);
+              setColumnPage({ PENDING: 0, CONFIRMED: 0, PREPARING: 0, READY: 0, OUT_FOR_DELIVERY: 0 });
             }}
           >
             {branch.branchName.replace("Ferfer Tera ", "")} · {occupancyLabel(branch.occupancyLevel, branch.active)}
@@ -199,11 +211,13 @@ function StaffDesk() {
                   })}
                 </ul>
               )}
-              {column.page.totalElements > columnOrders.length ? (
-                <p className="mt-3 text-xs text-[var(--muted)]">
-                  Showing {columnOrders.length} of {column.page.totalElements}
-                </p>
-              ) : null}
+              <Pager
+                page={column.page.number}
+                totalPages={column.page.totalPages}
+                first={column.page.first}
+                last={column.page.last}
+                onPage={(page) => setColumnPage((current) => ({ ...current, [column.status]: page }))}
+              />
             </section>
           );
         })}
@@ -244,18 +258,14 @@ function StaffDesk() {
             ))}
           </ul>
         )}
-        {desk.data && desk.data.payments.totalPages > 1 ? (
-          <div className="mt-4 flex gap-3 text-sm">
-            <button type="button" className="disabled:opacity-40" disabled={desk.data.payments.first} onClick={() => setPaymentPage((page) => page - 1)}>
-              Previous payments
-            </button>
-            <span className="text-[var(--muted)]">
-              Page {desk.data.payments.number + 1} of {desk.data.payments.totalPages}
-            </span>
-            <button type="button" className="disabled:opacity-40" disabled={desk.data.payments.last} onClick={() => setPaymentPage((page) => page + 1)}>
-              Next payments
-            </button>
-          </div>
+        {desk.data ? (
+          <Pager
+            page={desk.data.payments.number}
+            totalPages={desk.data.payments.totalPages}
+            first={desk.data.payments.first}
+            last={desk.data.payments.last}
+            onPage={setPaymentPage}
+          />
         ) : null}
       </section>
     </section>

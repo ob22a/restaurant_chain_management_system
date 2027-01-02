@@ -73,7 +73,7 @@ export default function AdminPage() {
 }
 
 function AdminDesk() {
-  const branches = useResource(() => apiRequest<PageResponse<Branch>>("/api/v1/branches?size=20"), []);
+  const branches = useResource(() => apiRequest<PageResponse<Branch>>("/api/v1/branches?size=50"), []);
   const [state, dispatch] = useReducer(adminReducer, {
     branchId: null,
     occupancyLevel: "LOW",

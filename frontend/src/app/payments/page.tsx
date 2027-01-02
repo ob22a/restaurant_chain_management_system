@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
+import { Pager } from "@/components/Pager";
 import { RequireAuth } from "@/components/RequireAuth";
 import { StatusMessage } from "@/components/StatusMessage";
 import { useResource } from "@/hooks/useResource";
@@ -18,14 +20,15 @@ export default function PaymentsPage() {
 }
 
 function PaymentsList() {
-  const payments = useResource(() => apiRequest<PageResponse<Payment>>("/api/v1/payments?size=10"), []);
+  const [page, setPage] = useState(0);
+  const payments = useResource(() => apiRequest<PageResponse<Payment>>(`/api/v1/payments?size=10&page=${page}`), [page]);
 
   return (
     <section>
       <PageHeader title="Payments" description="Cash stays pending until the branch marks it received. Online payments stay pending until you verify them." />
       {payments.status === "loading" && !payments.data ? <StatusMessage kind="loading">Loading payments...</StatusMessage> : null}
       {payments.status === "error" ? <StatusMessage kind="error">{payments.error}</StatusMessage> : null}
-      {payments.status === "ready" && payments.data?.content.length === 0 ? (
+      {payments.status === "ready" && payments.data?.content.length === 0 && page === 0 ? (
         <StatusMessage kind="empty">You have no payments yet.</StatusMessage>
       ) : null}
       {payments.data ? (
@@ -44,6 +47,15 @@ function PaymentsList() {
             </li>
           ))}
         </ul>
+      ) : null}
+      {payments.data ? (
+        <Pager
+          page={payments.data.number}
+          totalPages={payments.data.totalPages}
+          first={payments.data.first}
+          last={payments.data.last}
+          onPage={setPage}
+        />
       ) : null}
     </section>
   );

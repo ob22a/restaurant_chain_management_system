@@ -14,7 +14,7 @@ export default function HomePage() {
   const user = useAuthStore((state) => state.user);
   const status = useAuthStore((state) => state.status);
   const branches = useResource(
-    () => apiRequest<PageResponse<Branch>>("/api/v1/branches?size=20"),
+    () => apiRequest<PageResponse<Branch>>("/api/v1/branches?size=50"),
     []
   );
 
