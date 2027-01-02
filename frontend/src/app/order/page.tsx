@@ -12,6 +12,7 @@ import { useCartStore } from "@/store/cartStore";
 
 export default function OrderPage() {
   const cart = useCartStore();
+  const syncFromMenu = useCartStore((state) => state.syncFromMenu);
   const menu = useResource(
     () =>
       cart.hydrated && cart.branchId
@@ -22,9 +23,9 @@ export default function OrderPage() {
 
   useEffect(() => {
     if (menu.data && cart.items.length > 0) {
-      cart.syncFromMenu(menu.data);
+      syncFromMenu(menu.data);
     }
-  }, [menu.data]);
+  }, [menu.data, cart.items.length, syncFromMenu]);
 
   if (!cart.hydrated) {
     return <StatusMessage kind="loading">Loading your order...</StatusMessage>;

@@ -21,6 +21,7 @@ export default function BranchMenuPage() {
   const user = useAuthStore((state) => state.user);
   const status = useAuthStore((state) => state.status);
   const cart = useCartStore();
+  const syncFromMenu = useCartStore((state) => state.syncFromMenu);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [vegetarianOnly, setVegetarianOnly] = useState(false);
@@ -40,9 +41,9 @@ export default function BranchMenuPage() {
 
   useEffect(() => {
     if (page.data && cart.branchId === page.data.branch.branchId && cart.items.length > 0) {
-      cart.syncFromMenu(page.data.menu);
+      syncFromMenu(page.data.menu);
     }
-  }, [page.data, cart.branchId, cart.items.length]);
+  }, [page.data, cart.branchId, cart.items.length, syncFromMenu]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();

@@ -50,6 +50,7 @@ export default function CheckoutPage() {
 function CheckoutForm() {
   const router = useRouter();
   const cart = useCartStore();
+  const syncFromMenu = useCartStore((state) => state.syncFromMenu);
   const addresses = useResource(() => apiRequest<SavedAddress[]>("/api/v1/customers/me/addresses"), []);
   const menu = useResource(
     () =>
@@ -61,9 +62,9 @@ function CheckoutForm() {
 
   useEffect(() => {
     if (menu.data && cart.items.length > 0) {
-      cart.syncFromMenu(menu.data);
+      syncFromMenu(menu.data);
     }
-  }, [menu.data]);
+  }, [menu.data, cart.items.length, syncFromMenu]);
   const [state, dispatch] = useReducer(checkoutReducer, {
     fulfillmentType: "PICKUP",
     savedAddressId: "",
