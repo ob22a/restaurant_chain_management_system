@@ -31,11 +31,12 @@ export const useCartStore = create<CartStore>()(
       addItem: (branchId, branchName, item) => {
         const current = get();
         const sameBranch = current.branchId === branchId && current.items.length > 0;
-        const items = sameBranch ? [...current.items] : [];
-        const existing = items.find((entry) => entry.foodItemId === item.foodItemId);
-        if (existing) {
-          existing.quantity += 1;
-        } else {
+        const items = sameBranch
+          ? current.items.map((entry) =>
+              entry.foodItemId === item.foodItemId ? { ...entry, quantity: entry.quantity + 1 } : entry
+            )
+          : [];
+        if (!items.some((entry) => entry.foodItemId === item.foodItemId)) {
           items.push({ ...item, quantity: 1 });
         }
         set({ branchId, branchName, items });
