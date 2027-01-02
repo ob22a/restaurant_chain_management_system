@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { StatusMessage } from "@/components/StatusMessage";
@@ -37,6 +37,12 @@ export default function BranchMenuPage() {
     const names = Array.from(new Set((page.data?.menu ?? []).map((item) => item.categoryName)));
     return ["All", ...names];
   }, [page.data]);
+
+  useEffect(() => {
+    if (page.data && cart.branchId === page.data.branch.branchId && cart.items.length > 0) {
+      cart.syncFromMenu(page.data.menu);
+    }
+  }, [page.data, cart.branchId, cart.items.length]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();

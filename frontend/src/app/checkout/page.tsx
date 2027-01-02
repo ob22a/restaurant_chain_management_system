@@ -7,7 +7,7 @@ import { RequireAuth } from "@/components/RequireAuth";
 import { StatusMessage } from "@/components/StatusMessage";
 import { useResource } from "@/hooks/useResource";
 import { apiRequest, ApiError, formatEtb, newIdempotencyKey } from "@/lib/api";
-import { Order, SavedAddress } from "@/lib/types";
+import { MenuItem, Order, SavedAddress } from "@/lib/types";
 import { useCartStore } from "@/store/cartStore";
 
 type CheckoutState = {
@@ -51,6 +51,19 @@ function CheckoutForm() {
   const router = useRouter();
   const cart = useCartStore();
   const addresses = useResource(() => apiRequest<SavedAddress[]>("/api/v1/customers/me/addresses"), []);
+  const menu = useResource(
+    () =>
+      cart.hydrated && cart.branchId
+        ? apiRequest<MenuItem[]>(`/api/v1/branches/${cart.branchId}/menu`)
+        : Promise.resolve([] as MenuItem[]),
+    [cart.hydrated, cart.branchId]
+  );
+
+  useEffect(() => {
+    if (menu.data && cart.items.length > 0) {
+      cart.syncFromMenu(menu.data);
+    }
+  }, [menu.data]);
   const [state, dispatch] = useReducer(checkoutReducer, {
     fulfillmentType: "PICKUP",
     savedAddressId: "",
@@ -93,6 +106,14 @@ function CheckoutForm() {
     return <StatusMessage kind="loading">Loading your order...</StatusMessage>;
   }
 
+  if (cart.items.length > 0 && menu.status === "loading" && !menu.data) {
+    return <StatusMessage kind="loading">Checking current menu prices...</StatusMessage>;
+  }
+
+  if (menu.status === "error") {
+    return <StatusMessage kind="error">{menu.error}</StatusMessage>;
+  }
+
   if (cart.items.length === 0) {
     return <StatusMessage kind="empty">Your order is empty. Add dishes from a branch menu first.</StatusMessage>;
   }
@@ -111,6 +132,9 @@ function CheckoutForm() {
         ))}
       </ul>
       <p>Subtotal {formatEtb(cart.subtotal())}</p>
+      <p className="text-sm text-[var(--muted)]">
+        Prices come from the current branch menu. A delivery fee is added when a delivery order is placed.
+      </p>
       <label className="block text-sm">
         Fulfillment
         <select

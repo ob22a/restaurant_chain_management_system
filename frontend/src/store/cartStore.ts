@@ -2,12 +2,13 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { CartItem, CartState } from "@/lib/types";
+import { CartItem, CartState, MenuItem } from "@/lib/types";
 
 interface CartStore extends CartState {
   hydrated: boolean;
   markHydrated: () => void;
   addItem: (branchId: number, branchName: string, item: Omit<CartItem, "quantity">) => void;
+  syncFromMenu: (menu: MenuItem[]) => void;
   setQuantity: (foodItemId: number, quantity: number) => void;
   removeItem: (foodItemId: number) => void;
   clear: () => void;
@@ -38,6 +39,21 @@ export const useCartStore = create<CartStore>()(
           items.push({ ...item, quantity: 1 });
         }
         set({ branchId, branchName, items });
+      },
+      syncFromMenu: (menu) => {
+        const live = new Map(menu.map((item) => [item.foodItemId, item]));
+        const items = get().items.flatMap((item) => {
+          const current = live.get(item.foodItemId);
+          if (!current || !current.available) {
+            return [];
+          }
+          return [{ ...item, name: current.name, price: current.price, imageUrl: current.imageUrl }];
+        });
+        if (items.length === 0) {
+          set(emptyCart);
+          return;
+        }
+        set({ items });
       },
       setQuantity: (foodItemId, quantity) => {
         if (quantity <= 0) {

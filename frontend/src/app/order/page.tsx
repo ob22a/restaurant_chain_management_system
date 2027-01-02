@@ -1,17 +1,41 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { PageHeader } from "@/components/PageHeader";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { StatusMessage } from "@/components/StatusMessage";
-import { formatEtb } from "@/lib/api";
+import { useResource } from "@/hooks/useResource";
+import { apiRequest, formatEtb } from "@/lib/api";
+import { MenuItem } from "@/lib/types";
 import { useCartStore } from "@/store/cartStore";
 
 export default function OrderPage() {
   const cart = useCartStore();
+  const menu = useResource(
+    () =>
+      cart.hydrated && cart.branchId
+        ? apiRequest<MenuItem[]>(`/api/v1/branches/${cart.branchId}/menu`)
+        : Promise.resolve([] as MenuItem[]),
+    [cart.hydrated, cart.branchId]
+  );
+
+  useEffect(() => {
+    if (menu.data && cart.items.length > 0) {
+      cart.syncFromMenu(menu.data);
+    }
+  }, [menu.data]);
 
   if (!cart.hydrated) {
     return <StatusMessage kind="loading">Loading your order...</StatusMessage>;
+  }
+
+  if (cart.items.length > 0 && menu.status === "loading" && !menu.data) {
+    return <StatusMessage kind="loading">Checking current menu prices...</StatusMessage>;
+  }
+
+  if (menu.status === "error") {
+    return <StatusMessage kind="error">{menu.error}</StatusMessage>;
   }
 
   if (cart.items.length === 0) {
