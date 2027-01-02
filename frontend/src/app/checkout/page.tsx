@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useReducer } from "react";
+import { FormEvent, useEffect, useReducer, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -57,6 +57,12 @@ function CheckoutForm() {
     submitting: false,
     error: null,
   });
+  const idempotencyKey = useRef(newIdempotencyKey());
+  const cartKey = `${cart.branchId}:${cart.items.map((item) => `${item.foodItemId}x${item.quantity}`).join(",")}:${state.fulfillmentType}:${state.savedAddressId}`;
+
+  useEffect(() => {
+    idempotencyKey.current = newIdempotencyKey();
+  }, [cartKey]);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -64,7 +70,7 @@ function CheckoutForm() {
     try {
       const order = await apiRequest<Order>("/api/v1/orders", {
         method: "POST",
-        idempotencyKey: newIdempotencyKey(),
+        idempotencyKey: idempotencyKey.current,
         body: JSON.stringify({
           branchId: cart.branchId,
           fulfillmentType: state.fulfillmentType,
